@@ -1,0 +1,74 @@
+{
+  "scenes": 100,
+  "input_points_per_run": 15727080,
+  "numpy": "2.2.6",
+  "python": "3.12.5",
+  "spark": "3.5.8",
+  "os": "Windows-10-10.0.19045-SP0",
+  "logical_cpus": 12,
+  "voxel_edge_m": 0.05,
+  "scope": "read XYZRGB NPY, validate, sample all three densities, count occupied voxels, collect scene rows; excludes session/first warm-up and separate SQL aggregation",
+  "repeat": 5,
+  "partitions": 16,
+  "session_seconds": {
+    "local[1]": 4.311506599988206,
+    "local[4]": 4.445144099998288
+  },
+  "task_runner": "Spark JVM mapPartitions launching one Python process per partition on Windows",
+  "validation": "300 scene/density rows plus three Spark SQL grouped totals match Python for both Spark configurations",
+  "conditions": {
+    "100": {
+      "points": 15727080,
+      "occupied_voxels": 2516482,
+      "coverage": 1.0
+    },
+    "50": {
+      "points": 7863514,
+      "occupied_voxels": 2293734,
+      "coverage": 0.9114843658726747
+    },
+    "25": {
+      "points": 3931731,
+      "occupied_voxels": 1837002,
+      "coverage": 0.7299881342286573
+    }
+  },
+  "benchmark": {
+    "Python": {
+      "seconds": [
+        3.5437280000041937,
+        3.9467278999945847,
+        3.6632844999985537,
+        3.841905699999188,
+        3.6332932999939658
+      ],
+      "median_seconds": 3.6632844999985537,
+      "speedup_vs_python": 1.0,
+      "input_points_per_second": 4293163.689581361
+    },
+    "local[1]": {
+      "seconds": [
+        8.804954699997324,
+        8.94306749998941,
+        8.59483960000216,
+        8.649701599992113,
+        8.726824400000623
+      ],
+      "median_seconds": 8.726824400000623,
+      "speedup_vs_python": 0.41977291304249137,
+      "input_points_per_second": 1802153.8281438178
+    },
+    "local[4]": {
+      "seconds": [
+        3.182497100002365,
+        3.522438500003773,
+        3.3318467999924906,
+        3.2511359000054654,
+        3.3144575000042096
+      ],
+      "median_seconds": 3.3144575000042096,
+      "speedup_vs_python": 1.1052440708604352,
+      "input_points_per_second": 4744993.713143108
+    }
+  }
+}

@@ -1,0 +1,34 @@
+AdaptiveSparkPlan isFinalPlan=true
++- == Final Plan ==
+   *(3) Sort [class_name#2 ASC NULLS FIRST], true, 0
+   +- AQEShuffleRead coalesced
+      +- ShuffleQueryStage 2
+         +- Exchange rangepartitioning(class_name#2 ASC NULLS FIRST, 200), ENSURE_REQUIREMENTS, [plan_id=170]
+            +- ObjectHashAggregate(keys=[class_name#2], functions=[count(1), sum(detected_100#5), percentile(points_100#4, 0.5, 1, 0, 0, false), sum(detected_50#7), percentile(points_50#6, 0.5, 1, 0, 0, false), sum(cast(((detected_100#5 = 1) AND (detected_50#7 = 0)) as int)), sum(cast(((detected_100#5 = 0) AND (detected_50#7 = 1)) as int)), sum(detected_25#9), percentile(points_25#8, 0.5, 1, 0, 0, false), sum(cast(((detected_100#5 = 1) AND (detected_25#9 = 0)) as int)), sum(cast(((detected_100#5 = 0) AND (detected_25#9 = 1)) as int))], output=[class_name#2, gt#42L, detected_100#44L, median_points_100#45, detected_50#47L, median_points_50#48, lost_50#50L, gained_50#52L, detected_25#54L, median_points_25#55, lost_25#57L, gained_25#59L])
+               +- AQEShuffleRead coalesced
+                  +- ShuffleQueryStage 1
+                     +- Exchange hashpartitioning(class_name#2, 200), ENSURE_REQUIREMENTS, [plan_id=140]
+                        +- ObjectHashAggregate(keys=[class_name#2], functions=[partial_count(1), partial_sum(detected_100#5), partial_percentile(points_100#4, 0.5, 1, 0, 0, false), partial_sum(detected_50#7), partial_percentile(points_50#6, 0.5, 1, 0, 0, false), partial_sum(cast(((detected_100#5 = 1) AND (detected_50#7 = 0)) as int)), partial_sum(cast(((detected_100#5 = 0) AND (detected_50#7 = 1)) as int)), partial_sum(detected_25#9), partial_percentile(points_25#8, 0.5, 1, 0, 0, false), partial_sum(cast(((detected_100#5 = 1) AND (detected_25#9 = 0)) as int)), partial_sum(cast(((detected_100#5 = 0) AND (detected_25#9 = 1)) as int))], output=[class_name#2, count#96L, sum#97L, buf#98, sum#99L, buf#100, sum#101L, sum#102L, sum#103L, buf#104, sum#105L, sum#106L])
+                           +- *(2) Project [class_name#2, points_100#4, detected_100#5, points_50#6, detected_50#7, points_25#8, detected_25#9]
+                              +- *(2) BroadcastHashJoin [scene#0], [scene#20], Inner, BuildRight, false
+                                 :- *(2) Filter isnotnull(scene#0)
+                                 :  +- FileScan csv [scene#0,class_name#2,points_100#4,detected_100#5,points_50#6,detected_50#7,points_25#8,detected_25#9] Batched: false, DataFilters: [isnotnull(scene#0)], Format: CSV, Location: InMemoryFileIndex(1 paths)[file:/temporary/objects.csv, PartitionFilters: [], PushedFilters: [IsNotNull(scene)], ReadSchema: struct<scene:string,class_name:string,points_100:int,detected_100:int,points_50:int,detected_50:i...
+                                 +- BroadcastQueryStage 0
+                                    +- BroadcastExchange HashedRelationBroadcastMode(List(input[0, string, true]),false), [plan_id=75]
+                                       +- *(1) Project [scene#20]
+                                          +- *(1) Filter ((isnotnull(density_percent#21) AND (density_percent#21 = 100)) AND isnotnull(scene#20))
+                                             +- FileScan csv [scene#20,density_percent#21] Batched: false, DataFilters: [isnotnull(density_percent#21), (density_percent#21 = 100), isnotnull(scene#20)], Format: CSV, Location: InMemoryFileIndex(1 paths)[file:/temporary/scene_voxels.csv, PartitionFilters: [], PushedFilters: [IsNotNull(density_percent), EqualTo(density_percent,100), IsNotNull(scene)], ReadSchema: struct<scene:string,density_percent:int>
++- == Initial Plan ==
+   Sort [class_name#2 ASC NULLS FIRST], true, 0
+   +- Exchange rangepartitioning(class_name#2 ASC NULLS FIRST, 200), ENSURE_REQUIREMENTS, [plan_id=48]
+      +- ObjectHashAggregate(keys=[class_name#2], functions=[count(1), sum(detected_100#5), percentile(points_100#4, 0.5, 1, 0, 0, false), sum(detected_50#7), percentile(points_50#6, 0.5, 1, 0, 0, false), sum(cast(((detected_100#5 = 1) AND (detected_50#7 = 0)) as int)), sum(cast(((detected_100#5 = 0) AND (detected_50#7 = 1)) as int)), sum(detected_25#9), percentile(points_25#8, 0.5, 1, 0, 0, false), sum(cast(((detected_100#5 = 1) AND (detected_25#9 = 0)) as int)), sum(cast(((detected_100#5 = 0) AND (detected_25#9 = 1)) as int))], output=[class_name#2, gt#42L, detected_100#44L, median_points_100#45, detected_50#47L, median_points_50#48, lost_50#50L, gained_50#52L, detected_25#54L, median_points_25#55, lost_25#57L, gained_25#59L])
+         +- Exchange hashpartitioning(class_name#2, 200), ENSURE_REQUIREMENTS, [plan_id=45]
+            +- ObjectHashAggregate(keys=[class_name#2], functions=[partial_count(1), partial_sum(detected_100#5), partial_percentile(points_100#4, 0.5, 1, 0, 0, false), partial_sum(detected_50#7), partial_percentile(points_50#6, 0.5, 1, 0, 0, false), partial_sum(cast(((detected_100#5 = 1) AND (detected_50#7 = 0)) as int)), partial_sum(cast(((detected_100#5 = 0) AND (detected_50#7 = 1)) as int)), partial_sum(detected_25#9), partial_percentile(points_25#8, 0.5, 1, 0, 0, false), partial_sum(cast(((detected_100#5 = 1) AND (detected_25#9 = 0)) as int)), partial_sum(cast(((detected_100#5 = 0) AND (detected_25#9 = 1)) as int))], output=[class_name#2, count#96L, sum#97L, buf#98, sum#99L, buf#100, sum#101L, sum#102L, sum#103L, buf#104, sum#105L, sum#106L])
+               +- Project [class_name#2, points_100#4, detected_100#5, points_50#6, detected_50#7, points_25#8, detected_25#9]
+                  +- BroadcastHashJoin [scene#0], [scene#20], Inner, BuildRight, false
+                     :- Filter isnotnull(scene#0)
+                     :  +- FileScan csv [scene#0,class_name#2,points_100#4,detected_100#5,points_50#6,detected_50#7,points_25#8,detected_25#9] Batched: false, DataFilters: [isnotnull(scene#0)], Format: CSV, Location: InMemoryFileIndex(1 paths)[file:/temporary/objects.csv, PartitionFilters: [], PushedFilters: [IsNotNull(scene)], ReadSchema: struct<scene:string,class_name:string,points_100:int,detected_100:int,points_50:int,detected_50:i...
+                     +- BroadcastExchange HashedRelationBroadcastMode(List(input[0, string, true]),false), [plan_id=40]
+                        +- Project [scene#20]
+                           +- Filter ((isnotnull(density_percent#21) AND (density_percent#21 = 100)) AND isnotnull(scene#20))
+                              +- FileScan csv [scene#20,density_percent#21] Batched: false, DataFilters: [isnotnull(density_percent#21), (density_percent#21 = 100), isnotnull(scene#20)], Format: CSV, Location: InMemoryFileIndex(1 paths)[file:/temporary/scene_voxels.csv, PartitionFilters: [], PushedFilters: [IsNotNull(density_percent), EqualTo(density_percent,100), IsNotNull(scene)], ReadSchema: struct<scene:string,density_percent:int>

@@ -1,0 +1,8 @@
+# Python 3.12. Install the CUDA-enabled PyTorch wheel separately for inference.
+numpy==2.2.6
+scipy
+numba
+pandas
+trimesh
+plyfile==1.1.5
+matplotlib

@@ -1,0 +1,13 @@
+AdaptiveSparkPlan isFinalPlan=true
++- == Final Plan ==
+   *(2) HashAggregate(keys=[density_percent#1], functions=[sum(points#2L), sum(occupied_voxels#3L)], output=[density_percent#1, points#13L, occupied_voxels#15L])
+   +- AQEShuffleRead coalesced
+      +- ShuffleQueryStage 0
+         +- Exchange hashpartitioning(density_percent#1, 4), ENSURE_REQUIREMENTS, [plan_id=21]
+            +- *(1) HashAggregate(keys=[density_percent#1], functions=[partial_sum(points#2L), partial_sum(occupied_voxels#3L)], output=[density_percent#1, sum#22L, sum#23L])
+               +- FileScan csv [density_percent#1,points#2L,occupied_voxels#3L] Batched: false, DataFilters: [], Format: CSV, Location: InMemoryFileIndex(1 paths)[file:/temporary/scene_summary.csv], PartitionFilters: [], PushedFilters: [], ReadSchema: struct<density_percent:int,points:bigint,occupied_voxels:bigint>
++- == Initial Plan ==
+   HashAggregate(keys=[density_percent#1], functions=[sum(points#2L), sum(occupied_voxels#3L)], output=[density_percent#1, points#13L, occupied_voxels#15L])
+   +- Exchange hashpartitioning(density_percent#1, 4), ENSURE_REQUIREMENTS, [plan_id=11]
+      +- HashAggregate(keys=[density_percent#1], functions=[partial_sum(points#2L), partial_sum(occupied_voxels#3L)], output=[density_percent#1, sum#22L, sum#23L])
+         +- FileScan csv [density_percent#1,points#2L,occupied_voxels#3L] Batched: false, DataFilters: [], Format: CSV, Location: InMemoryFileIndex(1 paths)[file:/temporary/scene_summary.csv], PartitionFilters: [], PushedFilters: [], ReadSchema: struct<density_percent:int,points:bigint,occupied_voxels:bigint>
