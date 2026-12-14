@@ -12,7 +12,7 @@ import time
 
 import numpy as np
 
-from density_data import CACHE, RATIOS, ROOT, point_order, validation_scenes
+from density_data import CACHE, RATIOS, ROOT, point_order, benchmark_subset
 
 OUTPUT = ROOT / "density_analysis"
 RUNTIME = ROOT / "runtime_pkgs"
@@ -66,7 +66,7 @@ def main():
     opt = parser.parse_args()
     if opt.repeat < 1:
         parser.error("--repeat must be positive")
-    scenes = validation_scenes()
+    scenes = benchmark_subset()
     sys.path.insert(0, str(RUNTIME))
     import pyspark
 
@@ -145,7 +145,7 @@ def worker(master, repeat):
     spark.sparkContext.setLogLevel("ERROR")
     session_seconds = time.perf_counter() - start
     try:
-        scenes = validation_scenes()
+        scenes = benchmark_subset()
         if os.name == "nt":
             sc = spark.sparkContext
             jscenes = spark._jvm.java.util.ArrayList()

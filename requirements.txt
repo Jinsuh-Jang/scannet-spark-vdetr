@@ -6,3 +6,4 @@ pandas
 trimesh
 plyfile==1.1.5
 matplotlib
+requests

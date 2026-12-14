@@ -20,7 +20,7 @@ def main():
         f"공식 validation 312장면: {manifest['points']:,}점. 추가 212장면 원본: {manifest['new_raw_bytes']:,}바이트.",
         f"전체의 5cm 점유 복셀은 {voxels['100']:,}개. 50% 입력 보존율 {voxels['50']/voxels['100']:.2%}, "
         f"25% 입력 보존율 {voxels['25']/voxels['100']:.2%}.",
-        "V-DETR 추론 비교는 기존 validation 100장면이다.",
+        "V-DETR 추론은 세 밀도 모두 validation 312장면을 사용했다. 추론 시간은 전처리 측정에서 제외했다.",
         "",
         f"동일 장면 ETL의 {data['repeats']}회 중앙값. OS 파일 캐시 준비 뒤 데이터 로드부터 결과 수집까지 측정했다.",
         "Spark JVM 시작, 첫 작업, 사전 파티션 계획, 별도 SQL 집계는 시간에서 제외했다.",

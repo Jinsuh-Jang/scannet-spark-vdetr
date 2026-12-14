@@ -13,9 +13,15 @@ MANIFEST = ROOT / "manifest" / "validation100.json"
 
 
 def validation_scenes():
-    manifest = MANIFEST if MANIFEST.is_file() else CACHE.parent / "test100_scenes.json"
-    chosen = json.loads(manifest.read_text(encoding="utf-8"))
-    official = set((ROOT / "scannetv2_val.txt").read_text().split())
+    scenes = (ROOT / "scannetv2_val.txt").read_text().split()
+    if len(scenes) != 312 or len(set(scenes)) != 312:
+        raise ValueError("Expected 312 unique validation scenes")
+    return scenes
+
+
+def benchmark_subset():
+    chosen = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    official = set(validation_scenes())
     if len(set(chosen)) != len(chosen) or len(chosen) != 100 or not set(chosen) <= official:
         raise ValueError("The experiment must use the 100 registered validation scenes")
     return chosen

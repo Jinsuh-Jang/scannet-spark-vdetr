@@ -1,4 +1,4 @@
-"""Single-GPU, validation-only V-DETR density experiment on the cached val100."""
+"""Single-GPU V-DETR inference on the complete ScanNetV2 validation split."""
 import argparse
 import hashlib
 import os
@@ -55,7 +55,7 @@ def main():
     model = LocalVDETR(checkpoint['args'],config,checkpoint['model']).cuda().eval()
     del checkpoint
     print(f'{torch.cuda.get_device_name(0)} | {len(scenes)} val scenes | official weights {SHA[:12]}',flush=True)
-    out = ROOT/'val100_density_predictions'
+    out = Path(os.environ.get('SCANNET_PREDICTIONS', ROOT/'val312_density_predictions'))
     for scene in scenes[:opt.limit]:
         cloud = np.load(CACHE/f'{scene}_vert.npy')[:, :6].astype(np.float32)
         if not np.isfinite(cloud).all():

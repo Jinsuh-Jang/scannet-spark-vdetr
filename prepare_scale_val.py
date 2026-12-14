@@ -10,7 +10,7 @@ from urllib.request import urlopen
 
 import numpy as np
 
-from density_data import CACHE, ROOT, validation_scenes
+from density_data import CACHE, ROOT, benchmark_subset
 
 SCALE = ROOT / "scale_validation"
 PROCESSED = SCALE / "xyzrgb"
@@ -68,7 +68,7 @@ def prepare(scene):
 def main():
     if not BASE.startswith("https://"):
         raise SystemExit("Set SCANNET_V2_SCANS_URL to the HTTPS scans directory from your licensed ScanNet downloader.")
-    original = set(validation_scenes())
+    original = set(benchmark_subset())
     official = sorted(set((ROOT / "scannetv2_val.txt").read_text().split()))
     if len(official) != 312 or not original <= set(official):
         raise ValueError("Official validation split check failed")

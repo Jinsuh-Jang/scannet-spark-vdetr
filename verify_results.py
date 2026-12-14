@@ -28,13 +28,39 @@ def main():
     official = set((ROOT / "scannetv2_val.txt").read_text().split())
     check(len(official) == 312 and len(set(manifest)) == len(manifest) == 100, "Split size")
     check(set(manifest) < official, "Invalid validation subset")
-    summary = read(ROOT / "val100_density_predictions/summary.json")["conditions"]
+    full = ROOT / "val312_density_predictions"
+    report = read(full / "summary.json")
+    subset = read(ROOT / "val100_density_predictions/summary.json")
+    check(report["validation_scenes"] == 312, "Model evaluation size")
+    for key in ("checkpoint_sha256", "confidence_gt", "nms_iou", "official_repo_commit", "sampling"):
+        check(report[key] == subset[key], key)
+    summary = report["conditions"]
+    with (full / "scenes.csv").open(encoding="utf-8-sig", newline="") as f:
+        predictions = list(csv.DictReader(f))
+    per_scene = {(r["scene"],r["density_percent"]):r for r in predictions}
+    check(len(predictions) == len(per_scene) == 936, "Detection row coverage")
     stats = read(ANALYSIS / "objects_summary.json")
     sql = table("spark_objects_by_class.csv")
     objects = table("objects.csv")
     check(len(sql) == len(stats["by_class"]) == 18, "Class count")
-    check(len(objects) == len({(r["scene"], r["instance_id"]) for r in objects}) == 1362, "GTs")
-    check(all(r["scene"] in manifest for r in objects), "GT scene outside subset")
+    check(len(objects) == len({(r["scene"], r["instance_id"]) for r in objects}) == 4364, "GTs")
+    check(all(r["scene"] in official for r in objects), "Unknown GT scene")
+    for scene in official:
+        boxes = [r for r in objects if r["scene"]==scene]
+        for pct in ("100", "50", "25"):
+            pred = per_scene[scene,pct]
+            check(len(boxes)==int(pred["gt"]), scene)
+            check(sum(int(r["detected_"+pct]) for r in boxes)==int(pred["tp50"]), scene)
+            check(0<=int(pred["tp50"])<=int(pred["tp25"])<=min(len(boxes),int(pred["detections"])), scene)
+    for pct in ("100", "50", "25"):
+        part = [r for r in predictions if r["density_percent"] == pct]
+        for names, ref in [(official, summary[pct]), (set(manifest), subset["conditions"][pct])]:
+            rows = [r for r in part if r["scene"] in names]
+            for key in ("points", "gt", "detections", "tp25", "tp50"):
+                check(sum(int(r[key]) for r in rows) == ref[key], f"{pct}: {key}")
+            for threshold in ("25","50"):
+                check(math.isclose(ref["tp"+threshold]/ref["gt"],ref["recall"+threshold]), threshold)
+    density_sql = {r["density_percent"]:r for r in table("spark_density_312.csv")}
     for row in sql:
         name = row["class_name"]
         group = [o for o in objects if o["class_name"] == name]
@@ -63,6 +89,10 @@ def main():
             fraction = coverage[pct] / coverage["100"]
             if n == 100:
                 check(records == table("scene_voxels.csv"), "Baseline / sweep mismatch")
+            if n == 312:
+                check(all(int(r["points"])==int(per_scene[r["scene"],pct]["points"]) for r in subset), "Input points")
+                check(int(density_sql[pct]["points"])==points, "SQL points")
+                check(int(density_sql[pct]["occupied_voxels_5cm"])==coverage[pct], "SQL coverage")
                 d = summary[pct]
                 hits = sum(int(o["detected_" + pct]) for o in objects)
                 check(d["gt"] == len(objects) and d["tp50"] == hits and d["points"] == points, pct)

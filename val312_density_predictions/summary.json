@@ -1,0 +1,40 @@
+{
+  "validation_scenes": 312,
+  "official_validation_size": 312,
+  "checkpoint_sha256": "e89fc150a7229b7ca92694ecf3d3af3021f735cbf4483627bd97c6407e1707ed",
+  "official_repo_commit": "9062d75fe2c91e5d4a771b5325483fc330a3e827",
+  "backend": "PyTorch sparse on one GPU; deterministic voxel representative and FPS tie order",
+  "sampling": "per-scene SHA256 first 8 bytes little-endian / numpy default_rng permutation, nested prefixes; original point order retained",
+  "metric": "micro recall; match each prediction to its highest-IoU same-class GT, count each GT at most once",
+  "confidence_gt": 0.25,
+  "nms_iou": 0.25,
+  "conditions": {
+    "100": {
+      "points": 49540568,
+      "gt": 4364,
+      "detections": 5187,
+      "tp25": 3536,
+      "tp50": 3220,
+      "recall25": 0.8102658111824015,
+      "recall50": 0.7378551787351054
+    },
+    "50": {
+      "points": 24770205,
+      "gt": 4364,
+      "detections": 4881,
+      "tp25": 3425,
+      "tp50": 3124,
+      "recall25": 0.7848304307974335,
+      "recall50": 0.7158570119156737
+    },
+    "25": {
+      "points": 12385029,
+      "gt": 4364,
+      "detections": 4504,
+      "tp25": 3185,
+      "tp50": 2839,
+      "recall25": 0.7298350137488543,
+      "recall50": 0.6505499541704858
+    }
+  }
+}

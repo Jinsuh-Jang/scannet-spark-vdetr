@@ -1,0 +1,19 @@
+AdaptiveSparkPlan isFinalPlan=true
++- == Final Plan ==
+   *(3) Sort [density_percent#21 DESC NULLS LAST], true, 0
+   +- AQEShuffleRead coalesced
+      +- ShuffleQueryStage 1
+         +- Exchange rangepartitioning(density_percent#21 DESC NULLS LAST, 200), ENSURE_REQUIREMENTS, [plan_id=122]
+            +- *(2) HashAggregate(keys=[density_percent#21], functions=[sum(points#22L), sum(occupied_voxels_5cm#23L)], output=[density_percent#21, points#53L, occupied_voxels_5cm#55L])
+               +- AQEShuffleRead coalesced
+                  +- ShuffleQueryStage 0
+                     +- Exchange hashpartitioning(density_percent#21, 200), ENSURE_REQUIREMENTS, [plan_id=95]
+                        +- *(1) HashAggregate(keys=[density_percent#21], functions=[partial_sum(points#22L), partial_sum(occupied_voxels_5cm#23L)], output=[density_percent#21, sum#61L, sum#62L])
+                           +- FileScan csv [density_percent#21,points#22L,occupied_voxels_5cm#23L] Batched: false, DataFilters: [], Format: CSV, Location: InMemoryFileIndex(1 paths)[file:/temporary/input.csv], PushedFilters: [], ReadSchema: struct<density_percent:int,points:bigint,occupied_voxels_5cm:bigint>
++- == Initial Plan ==
+   Sort [density_percent#21 DESC NULLS LAST], true, 0
+   +- Exchange rangepartitioning(density_percent#21 DESC NULLS LAST, 200), ENSURE_REQUIREMENTS, [plan_id=81]
+      +- HashAggregate(keys=[density_percent#21], functions=[sum(points#22L), sum(occupied_voxels_5cm#23L)], output=[density_percent#21, points#53L, occupied_voxels_5cm#55L])
+         +- Exchange hashpartitioning(density_percent#21, 200), ENSURE_REQUIREMENTS, [plan_id=78]
+            +- HashAggregate(keys=[density_percent#21], functions=[partial_sum(points#22L), partial_sum(occupied_voxels_5cm#23L)], output=[density_percent#21, sum#61L, sum#62L])
+               +- FileScan csv [density_percent#21,points#22L,occupied_voxels_5cm#23L] Batched: false, DataFilters: [], Format: CSV, Location: InMemoryFileIndex(1 paths)[file:/temporary/input.csv], PushedFilters: [], ReadSchema: struct<density_percent:int,points:bigint,occupied_voxels_5cm:bigint>

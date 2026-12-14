@@ -20,6 +20,11 @@ __pycache__/
 /scale_validation/raw/
 /scale_validation/xyzrgb/
 /val100_density_predictions/*/
+/val312_density_predictions/*/
+/val312_data/
+*.tsv
+*.segs.json
+*.aggregation.json
 *.log
 *.part
 *.tmp

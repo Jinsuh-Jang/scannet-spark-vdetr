@@ -13,7 +13,7 @@ from time import perf_counter
 import numpy as np
 
 from benchmark_spark import OUTPUT, RUNTIME, partition_metrics, serial_totals, write_csv
-from density_data import CACHE, ROOT, validation_scenes
+from density_data import CACHE, ROOT, benchmark_subset
 
 SCALE = ROOT / "scale_validation"
 RUNS = {
@@ -26,7 +26,7 @@ RUNS = {
 
 
 def dataset(size):
-    val100 = validation_scenes()
+    val100 = benchmark_subset()
     if size in (25, 100):
         return val100[:size]
     full = json.loads((SCALE / "manifest.json").read_text(encoding="utf-8"))["scenes"]
