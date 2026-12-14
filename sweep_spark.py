@@ -79,7 +79,7 @@ def local(size, repeat, pool=None):
         return timed(lambda: [row for group in executor.map(process_batch, batches) for row in group], repeat)
 
 
-def spark_worker(slots, selected_sizes, repeat):
+def spark_worker(slots, selected_sizes, repeat, configs=RUNS):
     sys.path.insert(0, str(RUNTIME))
     from pyspark.sql import SparkSession
 
@@ -99,7 +99,7 @@ def spark_worker(slots, selected_sizes, repeat):
         for size in selected_sizes:
             scenes = dataset(size)
             counts = scene_sizes(scenes)
-            for n, parts, balance in RUNS[size]:
+            for n, parts, balance in configs[size]:
                 if n != slots:
                     continue
                 groups = jvm.java.util.ArrayList()
@@ -126,12 +126,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sizes", nargs="+", type=int, choices=tuple(RUNS), default=[25,100,312])
     parser.add_argument("--repeat", type=int, default=3)
+    parser.add_argument("--report-only", action="store_true",
+                        help="Only sequential Python and Spark local[4] with 16 partitions")
     parser.add_argument("--worker-slots", type=int)
     args = parser.parse_args()
     if args.repeat < 1:
         parser.error("--repeat must be positive")
+    configs = {size: [(4, 16, False)] for size in args.sizes} if args.report_only else RUNS
     if args.worker_slots:
-        spark_worker(args.worker_slots, args.sizes, args.repeat)
+        spark_worker(args.worker_slots, args.sizes, args.repeat, configs)
         return
     for k in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
         os.environ[k] = "1"
@@ -154,16 +157,18 @@ def main():
         if len(refs[size]) != size * len(totals):
             raise ValueError("Incomplete ETL grid")
         results.append(dict(serial, scenes=size, method="serial", slots=1, partitions=1, balance=False))
-        if size != 25:
+        if size != 25 and not args.report_only:
             pool = local(size, args.repeat, pool=6)
             if pool.pop("rows") != refs[size]:
                 raise ValueError("Python process pool disagrees")
             results.append(dict(pool, scenes=size, method="python_pool", slots=6, partitions=6, balance=True))
         print(f"{size} scenes: {totals[100][0]:,} points, serial {median(serial['seconds']):.3f}s", flush=True)
 
-    for n in sorted({n for size in args.sizes for n, _, _ in RUNS[size]}):
+    for n in sorted({n for size in args.sizes for n, _, _ in configs[size]}):
         command = [sys.executable, __file__, "--worker-slots", str(n), "--repeat", str(args.repeat),
                    "--sizes", *map(str,args.sizes)]
+        if args.report_only:
+            command.append("--report-only")
         with subprocess.Popen(command, stdout=subprocess.PIPE, text=True, encoding="utf-8") as process:
             for line in process.stdout:
                 if not line.startswith("SCALE_RESULT "):
@@ -176,7 +181,7 @@ def main():
                       f"{median(result['seconds']):.3f}s", flush=True)
             if process.wait():
                 raise RuntimeError(f"Spark local[{n}] exited with code {process.returncode}")
-    assert len([r for r in results if r["method"]=="spark"]) == sum(len(RUNS[s]) for s in args.sizes)
+    assert len([r for r in results if r["method"]=="spark"]) == sum(len(configs[s]) for s in args.sizes)
     baselines = {r["scenes"]:median(r["seconds"]) for r in results if r["method"]=="serial"}
     for r in results:
         sec = median(r["seconds"])
@@ -191,10 +196,13 @@ def main():
                   logical_cpus=os.cpu_count(), repeats=args.repeat,
                   stage="NPY read, input validation, three density samples, 5 cm voxel occupancy and scene-row collection",
                   metric="warm-cache ETL; excludes Spark session, first run, planning and SQL totals; task process startup included for Spark",
-                  python_pool="persistent 6 worker processes, balanced by raw point count",
                   validation="Every configuration reproduces serial scene/density rows",
                   rows=results)
     label = "" if args.sizes == [25, 100, 312] else "_" + "_".join(map(str, args.sizes))
+    if args.report_only:
+        label = "_report" + label
+    elif any(r["method"] == "python_pool" for r in results):
+        report["python_pool"] = "persistent 6 worker processes, balanced by raw point count"
     (OUTPUT / f"spark_scaling{label}.json").write_text(json.dumps(report, indent=2)+"\n", encoding="utf-8")
     columns = ["scenes","input_points","method","slots","partitions","balance","median_seconds",
                "input_points_per_second","speedup_vs_serial"]

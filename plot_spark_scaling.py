@@ -1,44 +1,43 @@
-"""Plot fixed-partition scaling and the best measured ETL configuration."""
+"""Plot report Table 3: fixed local[4], 16 partitions, three warm runs."""
+import argparse
 import json
+from pathlib import Path
 
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-from benchmark_spark import OUTPUT
+from report_tables import fixed_timings
+
+OUTPUT = Path(__file__).resolve().parent / "density_analysis"
 
 
 def main():
-    report = json.loads((OUTPUT / "spark_scaling.json").read_text())
-    rows = report["rows"]
-    fig, (left, right) = plt.subplots(1, 2, figsize=(11.5, 4.5), layout="constrained")
-    palette = {25: "#7c899c", 100: "#077f7a", 312: "#30458e"}
-    for scenes in palette:
-        runs = sorted((row for row in rows if row["scenes"] == scenes and row["method"] == "spark"
-                       and row["partitions"] == 16), key=lambda row: row["slots"])
-        left.plot([r["slots"] for r in runs], [r["speedup_vs_serial"] for r in runs],
-                  marker="o", color=palette[scenes], label=f"{scenes} scenes")
-    left.axhline(1, color="#475569", linestyle="--", linewidth=1)
-    left.set(xlabel="Spark local[n] task slots", ylabel="Throughput vs sequential Python (×)",
-             title="Scaling at 16 partitions", xticks=[1, 4, 6, 8, 12], ylim=(0, None))
-    left.legend(frameon=False)
-
-    full = [row for row in rows if row["scenes"] == 312]
-    serial = next(row for row in full if row["method"] == "serial")
-    baseline = next(row for row in full if row["method"] == "python_pool")
-    spark16 = next(row for row in full if row["method"] == "spark" and row["slots"] == 4 and row["partitions"] == 16)
-    best = min((row for row in full if row["method"] == "spark"), key=lambda row: row["median_seconds"])
-    labels = ["Sequential Python", "Spark local[4], 16 partitions",
-              f"Best Spark local[{best['slots']}], {best['partitions']} partitions" + (" (balanced)" if best["balance"] else ""),
-              "Python pool, 6 workers"]
-    values = [row["median_seconds"] for row in (serial, spark16, best, baseline)]
-    bars = right.barh(labels, values, color=["#7c899c","#9eabbc","#30458e","#077f7a"])
-    right.bar_label(bars, labels=[f"{v:.2f} s" for v in values], padding=5)
-    right.invert_yaxis()
-    right.set(xlabel="Median ETL time (s)", title="Full validation split (312 scenes)", xlim=(0,max(values)*1.17))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--rerun", action="store_true", help="Plot a local report-only benchmark")
+    args = parser.parse_args()
+    stem = "spark_scaling_report" if args.rerun else "spark_scaling"
+    report = json.loads((OUTPUT / f"{stem}.json").read_text(encoding="utf-8"))
+    sizes, _, serial, spark, ratios = zip(*fixed_timings(report["rows"]))
+    fig, (left, right) = plt.subplots(1, 2, figsize=(9.6, 3.5), layout="constrained")
+    for offset, times, label, color in (
+        (-0.19, serial, "Sequential Python", "#333333"),
+        (0.19, spark, "Spark local[4], 16 partitions", "#aaaaaa"),
+    ):
+        bars = left.bar([i + offset for i in range(len(sizes))], times, 0.36, label=label, color=color)
+        left.bar_label(bars, fmt="%.2f", padding=3)
+    left.set(ylabel="Median preprocessing time (s)", ylim=(0, 1.2*max(*serial, *spark)))
+    left.legend(frameon=False, fontsize=9)
+    bars = right.bar(range(len(sizes)), ratios, 0.50, color="#555555")
+    right.axhline(1, color="black", linewidth=0.85, linestyle="--")
+    right.bar_label(bars, fmt="%.2fx", padding=3)
+    right.set(ylabel="Throughput ratio (Spark / Python)", ylim=(0, 1.2*max(1, *ratios)))
     for ax in (left, right):
+        ax.set_xticks(range(len(sizes)), sizes)
+        ax.set_xlabel("Scenes")
         ax.spines[["top", "right"]].set_visible(False)
-    fig.savefig(OUTPUT / "spark_scaling.png", dpi=175)
+    fig.savefig(OUTPUT / f"{stem}.png", dpi=185)
+    plt.close(fig)
 
 
 if __name__ == "__main__":

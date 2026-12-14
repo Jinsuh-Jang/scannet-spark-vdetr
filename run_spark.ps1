@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory=$true)][string]$Jdk,
-    [int]$Repeat = 3
+    [int]$Repeat = 3,
+    [switch]$FullSweep
 )
 $ErrorActionPreference = 'Stop'
 $env:JAVA_HOME = (Resolve-Path -LiteralPath $Jdk).Path
@@ -12,5 +13,7 @@ $link = Get-Item -LiteralPath $alias
 if ($link.Target -notcontains $target) { throw "Unexpected Spark alias target at $alias" }
 $env:SPARK_HOME = $alias
 $env:PYTHONUTF8 = '1'
-python (Join-Path $PSScriptRoot 'sweep_spark.py') --repeat $Repeat
+$options = @('--repeat', $Repeat)
+if (!$FullSweep) { $options += '--report-only' }
+python (Join-Path $PSScriptRoot 'sweep_spark.py') @options
 exit $LASTEXITCODE

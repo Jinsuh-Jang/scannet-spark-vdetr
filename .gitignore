@@ -19,6 +19,11 @@ __pycache__/
 /runtime_pkgs/
 /scale_validation/
 /runs/
+/density_analysis/spark_scaling_report*.csv
+/density_analysis/spark_scaling_report*.json
+/density_analysis/spark_scaling*.png
+/density_analysis/SCALING_RESULTS.txt
+/density_analysis/SCALING_RERUN.txt
 /val312_density_predictions/*/
 /val312_data/
 *.tsv
