@@ -1,5 +1,4 @@
 """Single-GPU V-DETR inference on the complete ScanNetV2 validation split."""
-import argparse
 import hashlib
 import os
 from pathlib import Path
@@ -10,7 +9,7 @@ import numpy as np
 import torch
 
 ROOT = Path(__file__).resolve().parent
-sys.path[:0] = [str(ROOT/'V-DETR'), str(ROOT/'runtime_pkgs')]
+sys.path[:0] = [os.environ.get('VDETR_ROOT', str(ROOT/'V-DETR')), str(ROOT/'runtime_pkgs')]
 from datasets.scannet import ScannetDatasetConfig, MEAN_COLOR_RGB
 from models.model_vdetr import ModelVDETR, build_decoder
 from utils.nms import nms_3d_faster_samecls
@@ -38,31 +37,27 @@ class LocalVDETR(ModelVDETR):
         return self.sparse(point_clouds[0],self.voxel_size,self.npoint)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--limit',type=int)
-    opt = parser.parse_args()
+def run_inference(scenes, cache, out, ratios):
     if torch.cuda.device_count() != 1:
         raise RuntimeError('Expose exactly one GPU via CUDA_VISIBLE_DEVICES.')
-    scenes = validation_scenes()
-    ckpt = ROOT/'scannet_540ep.pth'
+    ckpt = Path(os.environ.get('VDETR_CHECKPOINT', ROOT/'scannet_540ep.pth'))
     with ckpt.open('rb') as f:
-        assert hashlib.file_digest(f,'sha256').hexdigest()==SHA
+        if hashlib.file_digest(f,'sha256').hexdigest()!=SHA:
+            raise ValueError('Unexpected V-DETR checkpoint hash')
     torch.manual_seed(0)
     torch.backends.cuda.matmul.allow_tf32 = False
     checkpoint = torch.load(ckpt,map_location='cpu',weights_only=False)
     config = ScannetDatasetConfig()
     model = LocalVDETR(checkpoint['args'],config,checkpoint['model']).cuda().eval()
     del checkpoint
-    print(f'{torch.cuda.get_device_name(0)} | {len(scenes)} val scenes | official weights {SHA[:12]}',flush=True)
-    out = Path(os.environ.get('SCANNET_PREDICTIONS', ROOT/'val312_density_predictions'))
-    for scene in scenes[:opt.limit]:
-        cloud = np.load(CACHE/f'{scene}_vert.npy')[:, :6].astype(np.float32)
+    print(f'{torch.cuda.get_device_name(0)} | {len(scenes)} scenes | official weights {SHA[:12]}',flush=True)
+    for scene in scenes:
+        cloud = np.load(cache/f'{scene}_vert.npy')[:, :6].astype(np.float32)
         if not np.isfinite(cloud).all():
             raise ValueError(f'Invalid input {scene}')
         cloud[:,3:] = (cloud[:,3:]-MEAN_COLOR_RGB)/256.
         order = point_order(scene, len(cloud))
-        for pct in RATIOS:
+        for pct in ratios:
             folder = out/str(pct)
             folder.mkdir(parents=True,exist_ok=True)
             target = folder/f'{scene}.npz'
@@ -71,6 +66,8 @@ def main():
             started = time.perf_counter()
             n = len(cloud)*pct//100
             selected = cloud if pct==100 else cloud[np.sort(order[:n])]
+            if not n or np.any(np.ptp(selected[:, :3], axis=0) == 0):
+                raise ValueError(f'{scene} at {pct}% needs points spanning all three axes')
             pts = torch.from_numpy(selected).cuda().unsqueeze(0)
             inputs = dict(point_clouds=pts,point_cloud_dims_min=pts[:,:,:3].amin(1),
                           point_cloud_dims_max=pts[:,:,:3].amax(1))
@@ -96,4 +93,5 @@ def main():
 
 
 if __name__=='__main__':
-    main()
+    out = Path(os.environ.get('SCANNET_PREDICTIONS', ROOT/'val312_density_predictions'))
+    run_inference(validation_scenes(), CACHE, out, RATIOS)

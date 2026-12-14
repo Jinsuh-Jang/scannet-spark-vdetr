@@ -9,7 +9,7 @@ import requests
 ROOT = Path(__file__).resolve().parent
 SRC = ROOT / 'scale_validation' / 'raw'
 from density_data import CACHE as DATA, validation_scenes
-from prepare_scale_val import prepare, PROCESSED
+from prepare_scale_val import prepare
 BASE = os.environ.get('SCANNET_V2_SCANS_URL','').rstrip('/')
 SEM = [3,4,5,6,7,8,9,10,11,12,14,16,24,28,33,34,36,39]
 local = threading.local()
@@ -46,11 +46,7 @@ def label_map(raw):
 def annotate(scene):
     target = DATA / f'{scene}_vert.npy'
     if not target.exists():
-        source = PROCESSED / target.name
-        if not source.exists():
-            prepare(scene)
-        import shutil
-        shutil.copyfile(source, target)
+        prepare(scene)
     prefix = f'{BASE}/{scene}/{scene}'
     agg = '.aggregation.json'
     seg = '_vh_clean_2.0.010000.segs.json'

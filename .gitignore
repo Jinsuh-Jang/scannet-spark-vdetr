@@ -17,9 +17,8 @@ __pycache__/
 /data/
 /V-DETR/
 /runtime_pkgs/
-/scale_validation/raw/
-/scale_validation/xyzrgb/
-/val100_density_predictions/*/
+/scale_validation/
+/runs/
 /val312_density_predictions/*/
 /val312_data/
 *.tsv

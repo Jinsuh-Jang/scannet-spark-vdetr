@@ -24,16 +24,15 @@ def check(value, message):
 
 
 def main():
-    manifest = read(ROOT / "manifest/validation100.json")
-    official = set((ROOT / "scannetv2_val.txt").read_text().split())
-    check(len(official) == 312 and len(set(manifest)) == len(manifest) == 100, "Split size")
-    check(set(manifest) < official, "Invalid validation subset")
+    scenes = (ROOT / "scannetv2_val.txt").read_text().split()
+    official = set(scenes)
+    check(len(official) == len(scenes) == 312, "Split size")
     full = ROOT / "val312_density_predictions"
     report = read(full / "summary.json")
-    subset = read(ROOT / "val100_density_predictions/summary.json")
-    check(report["validation_scenes"] == 312, "Model evaluation size")
-    for key in ("checkpoint_sha256", "confidence_gt", "nms_iou", "official_repo_commit", "sampling"):
-        check(report[key] == subset[key], key)
+    check(report["validation_scenes"] == report["official_validation_size"] == 312, "Model evaluation size")
+    check(report["checkpoint_sha256"] == "e89fc150a7229b7ca92694ecf3d3af3021f735cbf4483627bd97c6407e1707ed",
+          "Detector checkpoint")
+    check(report["confidence_gt"] == report["nms_iou"] == 0.25, "Post-processing thresholds")
     summary = report["conditions"]
     with (full / "scenes.csv").open(encoding="utf-8-sig", newline="") as f:
         predictions = list(csv.DictReader(f))
@@ -54,12 +53,12 @@ def main():
             check(0<=int(pred["tp50"])<=int(pred["tp25"])<=min(len(boxes),int(pred["detections"])), scene)
     for pct in ("100", "50", "25"):
         part = [r for r in predictions if r["density_percent"] == pct]
-        for names, ref in [(official, summary[pct]), (set(manifest), subset["conditions"][pct])]:
-            rows = [r for r in part if r["scene"] in names]
-            for key in ("points", "gt", "detections", "tp25", "tp50"):
-                check(sum(int(r[key]) for r in rows) == ref[key], f"{pct}: {key}")
-            for threshold in ("25","50"):
-                check(math.isclose(ref["tp"+threshold]/ref["gt"],ref["recall"+threshold]), threshold)
+        ref = summary[pct]
+        check({r["scene"] for r in part} == official, "Scene IDs")
+        for key in ("points", "gt", "detections", "tp25", "tp50"):
+            check(sum(int(r[key]) for r in part) == ref[key], f"{pct}: {key}")
+        for threshold in ("25","50"):
+            check(math.isclose(ref["tp"+threshold]/ref["gt"],ref["recall"+threshold]), threshold)
     density_sql = {r["density_percent"]:r for r in table("spark_density_312.csv")}
     for row in sql:
         name = row["class_name"]
@@ -77,7 +76,8 @@ def main():
                     count = sum((o["detected_100"], o["detected_" + pct]) == pair for o in group)
                     check(count == int(row[label + "_" + pct]), name)
 
-    for n, target in [(25, set(manifest[:25])), (100, set(manifest)), (312, official)]:
+    for n in (25, 100, 312):
+        target = set(scenes[:n])
         records = table(f"scaling_scene_voxels_{n}.csv")
         expected = {(s, p) for s in target for p in ("100", "50", "25")}
         check(len(records) == len(expected) and {(r["scene"], r["density_percent"]) for r in records} == expected, str(n))
@@ -87,8 +87,6 @@ def main():
             points = sum(int(r["points"]) for r in subset)
             coverage[pct] = sum(int(r["occupied_voxels_5cm"]) for r in subset)
             fraction = coverage[pct] / coverage["100"]
-            if n == 100:
-                check(records == table("scene_voxels.csv"), "Baseline / sweep mismatch")
             if n == 312:
                 check(all(int(r["points"])==int(per_scene[r["scene"],pct]["points"]) for r in subset), "Input points")
                 check(int(density_sql[pct]["points"])==points, "SQL points")
@@ -98,8 +96,7 @@ def main():
                 check(d["gt"] == len(objects) and d["tp50"] == hits and d["points"] == points, pct)
                 check(math.isclose(hits / len(objects), d["recall50"]), "Recall")
                 print(f"{pct:>3}% input: {hits}/{len(objects)} recall {hits/len(objects):.2%}, coverage {fraction:.2%}")
-            if n == 312:
-                print(f"312 scenes, {pct:>3}% input: {points:,} points, coverage {fraction:.2%}")
+
 
     runs = read(ANALYSIS / "spark_scaling.json")["rows"]
     serial = {r["scenes"]: median(r["seconds"]) for r in runs if r["method"] == "serial"}

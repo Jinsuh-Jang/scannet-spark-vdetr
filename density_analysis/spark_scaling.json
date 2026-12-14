@@ -8,7 +8,7 @@
   "stage": "NPY read, input validation, three density samples, 5 cm voxel occupancy and scene-row collection",
   "metric": "warm-cache ETL; excludes Spark session, first run, planning and SQL totals; task process startup included for Spark",
   "python_pool": "persistent 6 worker processes, balanced by raw point count",
-  "validation": "Every configuration reproduces serial scene/density rows; val100 totals also match the original run",
+  "validation": "Every configuration reproduces serial scene/density rows",
   "rows": [
     {
       "seconds": [

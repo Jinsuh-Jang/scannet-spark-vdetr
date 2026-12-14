@@ -26,7 +26,7 @@ def iou(a,b):
     return inter/np.maximum(union,1e-15)
 
 
-def true_positives(ious,classes,gt_classes,threshold):
+def matched_indices(ious,classes,gt_classes,threshold):
     used = set()
     for row,cls in zip(ious,classes):  # ordered by descending confidence
         candidates = np.where(gt_classes==cls)[0]
@@ -34,7 +34,11 @@ def true_positives(ious,classes,gt_classes,threshold):
             best = candidates[np.argmax(row[candidates])]
             if row[best] >= threshold:
                 used.add(int(best))
-    return len(used)
+    return sorted(used)
+
+
+def true_positives(ious, classes, gt_classes, threshold):
+    return len(matched_indices(ious, classes, gt_classes, threshold))
 
 
 def main():

@@ -4,7 +4,7 @@ import json
 import numpy as np
 
 from benchmark_spark import OUTPUT, write_csv
-from check_density_results import CLASSES, OUT, bounds, iou
+from check_density_results import CLASSES, OUT, bounds, iou, matched_indices
 from density_data import CACHE, RATIOS, point_order, validation_scenes
 
 NAMES = ("cabinet", "bed", "chair", "sofa", "table", "door", "window", "bookshelf",
@@ -47,12 +47,7 @@ def matched_gt(scene, ratio, gt, threshold):
     gt_classes = np.array([CLASSES.index(label) for label in gt[:, 6]])
     overlaps = iou(pred, gt_bounds)
     hits = np.zeros(len(gt), dtype=bool)
-    for row, cls in zip(overlaps, classes):
-        same_class = np.flatnonzero(gt_classes == cls)
-        if len(same_class):
-            best = same_class[np.argmax(row[same_class])]
-            if row[best] >= threshold:
-                hits[best] = True
+    hits[matched_indices(overlaps, classes, gt_classes, threshold)] = True
     return hits
 
 

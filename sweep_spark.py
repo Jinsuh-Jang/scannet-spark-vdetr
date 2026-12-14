@@ -13,9 +13,8 @@ from time import perf_counter
 import numpy as np
 
 from benchmark_spark import OUTPUT, RUNTIME, partition_metrics, serial_totals, write_csv
-from density_data import CACHE, ROOT, benchmark_subset
+from density_data import CACHE, ROOT, validation_scenes
 
-SCALE = ROOT / "scale_validation"
 RUNS = {
     25: ((1, 16, False), (4, 16, False), (6, 6, True)),
     100: tuple((n, 16, False) for n in (1, 4, 6, 8, 12))
@@ -26,21 +25,17 @@ RUNS = {
 
 
 def dataset(size):
-    val100 = benchmark_subset()
-    if size in (25, 100):
-        return val100[:size]
-    full = json.loads((SCALE / "manifest.json").read_text(encoding="utf-8"))["scenes"]
-    if len(full) != 312 or set(full) != set((ROOT / "scannetv2_val.txt").read_text().split()):
-        raise ValueError("ETL scaling requires the official validation split")
-    return val100 + [s for s in full if s not in val100]
+    # Keep the original partition order for the recorded ETL timings.
+    ids = validation_scenes()
+    prefix = 100
+    ordered = ids[:prefix] + sorted(ids[prefix:])
+    return ordered[:size]
 
 
 def scene_sizes(scenes):
     sizes = {}
     for scene in scenes:
         path = CACHE / f"{scene}_vert.npy"
-        if not path.exists():
-            path = SCALE / "xyzrgb" / path.name
         sizes[scene] = np.load(path, mmap_mode="r", allow_pickle=False).shape[0]
     return sizes
 
@@ -156,10 +151,8 @@ def main():
         totals = serial_totals(refs[size])
         write_csv(OUTPUT / f"scaling_scene_voxels_{size}.csv",
                   ("scene","density_percent","points","occupied_voxels_5cm"), refs[size])
-        if size == 100:
-            original = json.loads((OUTPUT / "spark_benchmark.json").read_text())["conditions"]
-            assert all((p,v) == (original[str(r)]["points"],original[str(r)]["occupied_voxels"])
-                       for r,(p,v) in totals.items())
+        if len(refs[size]) != size * len(totals):
+            raise ValueError("Incomplete ETL grid")
         results.append(dict(serial, scenes=size, method="serial", slots=1, partitions=1, balance=False))
         if size != 25:
             pool = local(size, args.repeat, pool=6)
@@ -199,7 +192,7 @@ def main():
                   stage="NPY read, input validation, three density samples, 5 cm voxel occupancy and scene-row collection",
                   metric="warm-cache ETL; excludes Spark session, first run, planning and SQL totals; task process startup included for Spark",
                   python_pool="persistent 6 worker processes, balanced by raw point count",
-                  validation="Every configuration reproduces serial scene/density rows; val100 totals also match the original run",
+                  validation="Every configuration reproduces serial scene/density rows",
                   rows=results)
     label = "" if args.sizes == [25, 100, 312] else "_" + "_".join(map(str, args.sizes))
     (OUTPUT / f"spark_scaling{label}.json").write_text(json.dumps(report, indent=2)+"\n", encoding="utf-8")

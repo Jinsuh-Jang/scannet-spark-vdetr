@@ -11,12 +11,6 @@ import org.apache.spark.api.java.JavaSparkContext;
 public final class SparkSceneTasks {
     private SparkSceneTasks() {}
 
-    public static List<String> collect(JavaSparkContext spark, List<String> scenes,
-            int partitions, String python, String script) {
-        return spark.parallelize(scenes, partitions)
-                .mapPartitions(ids -> runPartition(ids, python, script)).collect();
-    }
-
     private static Iterator<String> runPartition(Iterator<String> ids, String python, String script)
             throws Exception {
         Process process = new ProcessBuilder(python, "-X", "utf8", script, "--partition")

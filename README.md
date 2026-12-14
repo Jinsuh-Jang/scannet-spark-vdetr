@@ -1,16 +1,95 @@
-# ScanNetV2 점군 밀도와 객체 탐지
+# 점군 기반 3차원 객체 탐지와 입력 밀도 실험
 
-입력 점 수를 줄였을 때 V-DETR의 검출 결과와 5cm 격자의 점유율이 어떻게 달라지는지 비교했다. 같은 전처리를 순차 Python과 단일 PC의 Apache Spark에서 실행해 장면 수와 파티션 설정에 따른 시간을 측정했다.
+실내 점군에서 V-DETR로 물체를 찾고, 같은 장면의 점을 줄여 가며 어떤 물체를 놓치는지 확인한다. 사용자 점군은 원하는 비율을 직접 지정한다. 공개 검증 결과는 [ScanNetV2 공식 검증 목록](scannetv2_val.txt) 312장면 전체를 사용했다.
 
-## 제출 결과 검산
+| 목적 | 준비할 자료 | 실행 |
+| --- | --- | --- |
+| 저장된 실험 결과 검산 | Python 3.12 표준 라이브러리 | `python verify_results.py` |
+| 사용자 장면의 3D 박스 검출 | XYZRGB 점군, 모델, GPU 한 장 | `python run_custom.py data/my_rooms --densities 100 --out runs/od` |
+| 사용자 장면의 밀도별 재현율 비교 | 같은 점군과 모델, 장면별 정답 박스 | `python run_custom.py data/my_rooms --densities 100 75 50 25 --out runs/density` |
+| 공식 검증 결과 재현 | 승인받은 ScanNetV2 검증 자료, 모델, GPU 한 장, Spark | 아래 전체 실행 절차 |
 
-저장소 최상위에서 다음 명령을 실행한다. Python 3.12 표준 라이브러리만 사용한다. 데이터 다운로드, GPU, Spark 실행 없이 저장된 집계 결과를 대조한다.
+## 모델 준비
+
+검증 환경은 Windows 10, Python 3.12, RTX 4060 Ti 한 장, CUDA 12.9용 PyTorch 2.8.0이다. 명령은 저장소 루트에서 PowerShell로 실행한다. [V-DETR 원본](https://github.com/V-DETR/V-DETR)에 [Windows용 패치](vdetr_windows.patch)를 적용한다. [원본 라이선스](V-DETR-LICENSE.txt)를 함께 수록했다.
+
+```powershell
+python -m pip install -r requirements.txt
+python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cu129
+git clone https://github.com/V-DETR/V-DETR.git V-DETR
+git -C V-DETR switch --detach 9062d75fe2c91e5d4a771b5325483fc330a3e827
+git -C V-DETR apply ../vdetr_windows.patch
+$env:CUDA_VISIBLE_DEVICES = '0'
+```
+
+[ScanNet 540 epoch 가중치](https://huggingface.co/byshen/vdetr/blob/main/scannet_540ep.pth)를 저장소 루트에 `scannet_540ep.pth`로 둔다. 추론 시 SHA-256과 노출된 GPU 수를 확인한다. 이미 준비한 경우 `VDETR_ROOT`와 `VDETR_CHECKPOINT`로 패치된 코드 폴더와 모델 파일을 지정할 수 있다.
+
+## 사용자 점군 실행
+
+[run_custom.py](run_custom.py)는 ScanNet 다운로드나 Spark 없이 실행한다. 한 폴더에 여러 장면을 넣을 수 있다. 아래 예시의 장면 ID는 room01이다.
+
+| 파일 | NumPy 배열 | 기준 |
+| --- | --- | --- |
+| `room01_vert.npy` | N행 6열, X Y Z R G B | 실내 좌표계에서 정렬한 점군, 미터 단위, 위쪽이 Z축, 색상 0에서 255 |
+| `room01_bbox.npy` | M행 7열, cx cy cz dx dy dz nyu40id | 같은 좌표계의 축 정렬 정답 박스. 중심 좌표, 세 변의 전체 길이, 클래스 ID |
+
+정답이 없으면 점군만 넣는다. 평가할 때는 모든 장면에 정답을 제공한다. 정답이 0개인 장면은 0행 7열로 저장한다. 예측 대상은 다음 18종이다. 별도 라벨 체계는 아래 NYU40 번호로 변환한다.
 
 ```text
+3 cabinet    4 bed      5 chair      6 sofa            7 table     8 door
+9 window    10 bookshelf 11 picture  12 counter        14 desk     16 curtain
+24 refrigerator   28 shower curtain   33 toilet   34 sink   36 bathtub   39 garbage bin
+```
+
+```powershell
+python run_custom.py data/my_rooms --densities 100 --out runs/od
+python run_custom.py data/my_rooms --densities 100 75 50 25 --out runs/density
+```
+
+밀도는 1부터 100 사이의 정수 백분율이다. 입력의 세 축에 모두 공간 범위가 남을 만큼 충분한 점이 있어야 한다. 장면 ID와 원본 점 순서를 유지하면 25% 입력의 모든 점이 50% 입력에도 포함된다. 실행마다 새 출력 폴더를 지정한다.
+
+| 출력 | 내용 |
+| --- | --- |
+| `boxes.csv` | 박스별 장면, 입력 비율, 클래스, 물체 점수, 원래 좌표계의 중심과 세 변 길이 |
+| `scenes.csv` | 장면별 점 수, 5cm 점유 복셀 수, 박스 수. 정답 제공 시 정답 수와 검출 수 |
+| `objects.csv` | 정답 제공 시 생성. 정답 배열의 행 번호(0부터 시작)별 IoU 0.25와 0.50 검출 여부 |
+| `summary.csv` | 밀도별 합계. 정답 제공 시 전체 정답 기준 재현율을 0에서 1 사이로 표시. 분모가 0이면 빈칸 |
+| `<비율>/<장면>.npz` | 출력 후보와 후처리에서 선택한 인덱스 |
+
+예를 들어 `summary.csv`에서 허용할 수 있는 재현율 하락 폭을 정한 뒤, `objects.csv`에서 같은 장면과 정답 행 번호를 비교하면 입력을 줄일 때 놓친 물체를 찾을 수 있다. 5cm 격자는 공간 보존 정도를 측정한다. 모델은 선택한 XYZRGB 점을 입력으로 받는다.
+
+## ScanNetV2 전체 실행 파이프라인
+
+1. [정답 생성](prepare_annotations.py)에서 장면별 메시를 정렬하고 정답 박스와 점별 라벨을 준비한다.
+2. [Spark 전처리](sweep_spark.py)는 장면 목록을 파티션으로 나눈다. [mapPartitions](SparkSceneTasks.java)가 파티션당 Python 프로세스 하나를 실행해 [점 수와 5cm 격자 점유량](benchmark_spark.py)을 계산한다.
+3. [단일 GPU 추론](infer_density.py)은 원본 점군에서 [같은 표본 규칙](density_data.py)으로 점을 선택하고 [Windows 희소 연산](val_sparse.py)과 V-DETR로 박스를 예측한다. Spark가 만든 통계표는 모델에 전달하지 않는다.
+4. [평가](check_density_results.py)와 [객체 분석](analyze_density_objects.py)에서 장면별 재현율 계산에 필요한 검출 수와 정답 객체별 검출 변화를 기록한다.
+5. [Spark SQL](check_spark_objects.py)에서 밀도별 점 수와 복셀 수, 클래스별 검출 변화와 잔존 점 수 중앙값을 집계해 Python 결과와 대조한다.
+
+[ScanNet](https://github.com/ScanNet/ScanNet)의 사용 승인을 받은 환경에서 [공식 검증 목록](https://github.com/ScanNet/ScanNet/blob/master/Tasks/Benchmark/scannetv2_val.txt) 전체 312장면을 준비한다. data 폴더 또는 SCANNET_CACHE 환경 변수로 지정한 폴더에 장면별 파일을 둔다. 원본, 정답 파일, 장면별 예측 배열, 가중치는 저장소에 포함하지 않았다.
+
+- sceneXXXX_YY_vert.npy: 축을 정렬한 전 해상도 XYZRGB 배열. 전처리만 실행할 때 필요한 파일이다.
+- sceneXXXX_YY_bbox.npy: 중심 좌표 3개, 변 길이 3개, NYU40 클래스 번호를 담은 정답 박스.
+- sceneXXXX_YY_ins_label.npy 및 sceneXXXX_YY_sem_label.npy: 원본 점 순서와 일치하는 인스턴스 및 의미 라벨. 객체별 점 수를 분석할 때 필요하다.
+
+전처리와 SQL에는 JDK 17과 Spark 3.5.8을 사용했다. `SCANNET_V2_SCANS_URL`에 승인받은 다운로드 도구의 HTTPS v2/scans 경로를 지정한다. 이미 모든 입력 배열을 준비했으면 `prepare_annotations.py`는 건너뛴다. 재실행은 집계 파일을 갱신하므로 별도 복제본을 권장한다.
+
+```powershell
+python -m pip install --target runtime_pkgs pyspark==3.5.8
+python prepare_annotations.py
+.\run_spark.ps1 -Jdk 'C:\path\to\jdk-17' -Repeat 3
+python infer_density.py
+python check_density_results.py
+python analyze_density_objects.py
+python check_spark_objects.py
 python verify_results.py
 ```
 
-[ScanNetV2 검증 312장면](scannetv2_val.txt) 전체에서 정답 객체 4,364개를 평가했다. V-DETR 저자가 공개한 [ScanNet 540 epoch 가중치](https://huggingface.co/byshen/vdetr/blob/main/scannet_540ep.pth)를 고정했다. 장면별로 같은 순열에서 50%와 25%를 추출했다. 기존 100장면의 예측 300개를 검증하고 212장면에서 636개를 추가로 계산했다. 장면별 세 조건을 합쳐 936개다.
+기존 예측 파일은 건너뛴다. `val312_density_predictions`에 각 밀도별로 공식 검증 장면 312개가 모두 있어야 평가할 수 있다. 별도 PowerShell에서 SQL만 실행할 때는 `JAVA_HOME`과 `SPARK_HOME`을 먼저 지정한다.
+
+## 공식 검증 결과
+
+312장면에서 정답 4,364개를 평가했다. 점을 전부 사용한 조건과 두 가지 축소 조건을 합쳐 총 936행이다. [장면별 결과](val312_density_predictions/scenes.csv), [밀도별 요약](val312_density_predictions/summary.json), [객체별 기록](density_analysis/objects.csv), [크기별 집계](density_analysis/objects_summary.json), [클래스별 SQL 결과](density_analysis/spark_objects_by_class.csv)를 제공한다.
 
 | 남긴 점 | 점 수 | 5cm 점유 복셀 보존율 | 검출 객체 | IoU 0.50 재현율 |
 | ---: | ---: | ---: | ---: | ---: |
@@ -20,63 +99,14 @@ python verify_results.py
 
 클래스별 3D NMS의 IoU 임계값은 0.25이며, objectness가 0.25를 넘는 예측만 평가했다. 각 예측을 같은 클래스에서 가장 많이 겹치는 정답에 배정하고 검출된 정답을 한 번씩 셌다. 재현율은 검출된 정답 수를 전체 정답 수로 나눈 값이다.
 
+## 입력 규모별 CPU 전처리 시간
+
 | 장면 수 | 순차 Python | Spark 작업 4개, 파티션 16개 | 순차 대비 처리량 |
 | ---: | ---: | ---: | ---: |
 | 25 | 0.84초 | 1.96초 | 0.43배 |
 | 100 | 3.45초 | 2.72초 | 1.27배 |
 | 312 | 10.04초 | 5.08초 | 1.98배 |
 
-25장면과 100장면은 입력 규모에 따른 시간 비교를 위한 부분집합이다. 전처리 시간은 기존 312장면 실험값을 사용했고 전체 936행을 다시 계산해 일치 여부를 확인했다. Spark에서 동시 작업 수와 파티션 수를 각각 8개로 설정한 경우 2.86초로 순차 대비 3.51배였다. 파일 캐시 준비 후 3회 중앙값이다. 파일 읽기와 검사, 밀도별 샘플링, 점유 복셀 계산, 결과 수집과 파티션별 프로세스 시작을 포함한다. 세션 시작, 첫 실행, 사전 파티션 계획, 추론, SQL 집계는 제외했다. 결과 파일에는 별도 대조군인 상주 Python 워커의 측정값도 있다.
+25장면과 100장면은 전처리 처리량을 측정하기 위해 공식 목록 앞부분에서 선택한 입력이다. 객체 탐지 평가는 모든 밀도에서 312장면을 사용한다. Spark에서 동시 작업 수와 파티션 수를 각각 8개로 설정한 경우 2.86초로 순차 대비 3.51배였다. 파일 캐시 준비 후 3회 중앙값이다. 파일 읽기와 검사, 밀도별 샘플링, 점유 복셀 계산, 결과 수집과 파티션별 프로세스 시작을 포함한다. 세션 시작, 첫 실행, 사전 파티션 계획, 추론, SQL 집계는 제외했다. 결과 파일에는 별도 대조군인 상주 Python 워커의 측정값도 있다.
 
-## 소스 및 측정 기록
-
-- [샘플링](density_data.py), [단일 GPU 추론](infer_density.py), [Windows 희소 연산](val_sparse.py), [탐지 평가](check_density_results.py), [객체 분석](analyze_density_objects.py)
-- [장면 단위 전처리](benchmark_spark.py), [파티션 실행](SparkSceneTasks.java), [설정별 실험](sweep_spark.py), [Spark SQL 검산](check_spark_objects.py)
-- [탐지 요약](val312_density_predictions/summary.json), [장면별 탐지 결과 936행](val312_density_predictions/scenes.csv), [기존 100장면 검산 기준](val100_density_predictions/summary.json), [객체별 기록](density_analysis/objects.csv), [부피별 집계](density_analysis/objects_summary.json), [클래스별 SQL 결과](density_analysis/spark_objects_by_class.csv)
-- [100장면 초기 실험 5회](density_analysis/spark_benchmark.json), [확장 실험 3회](density_analysis/spark_scaling.json), [설정별 중앙값](density_analysis/spark_scaling.csv), [312장면별 복셀 수](density_analysis/scaling_scene_voxels_312.csv)
-- [전체 밀도별 합계](density_analysis/spark_density_312.csv), [밀도별 SQL 실행 계획](density_analysis/spark_sql_density_312_plan.txt), [객체별 SQL 실행 계획](density_analysis/spark_sql_objects_plan.txt). 공개본에서 임시 파일 경로는 대체했다.
-
-## 원자료로 재실행
-
-실험 환경은 Windows 10, Ryzen 5 7600, RTX 4060 Ti 한 장, Python 3.12, JDK 17, Spark 3.5.8이다. 아래 명령은 저장소 최상위에서 PowerShell로 실행한다. 재실행하면 일부 집계 파일을 갱신하므로 측정용 복제본을 따로 둔다.
-
-[ScanNet](https://github.com/ScanNet/ScanNet)의 사용 승인을 받은 환경에서 [공식 검증 목록](https://github.com/ScanNet/ScanNet/blob/master/Tasks/Benchmark/scannetv2_val.txt) 전체 312장면을 준비한다. data 폴더 또는 SCANNET_CACHE 환경 변수로 지정한 폴더에 장면별 파일을 둔다. 원본, 정답 파일, 장면별 예측 배열, 가중치는 저장소에 포함하지 않았다.
-
-- sceneXXXX_YY_vert.npy: 축을 정렬한 전 해상도 XYZRGB 배열. 전처리만 실행할 때 필요한 파일이다.
-- sceneXXXX_YY_bbox.npy: 중심 좌표 3개, 변 길이 3개, NYU40 클래스 번호를 담은 정답 박스.
-- sceneXXXX_YY_ins_label.npy 및 sceneXXXX_YY_sem_label.npy: 원본 점 순서와 일치하는 인스턴스 및 의미 라벨. 객체별 점 수를 분석할 때 필요하다.
-
-```powershell
-python -m pip install -r requirements.txt
-python -m pip install --target runtime_pkgs pyspark==3.5.8
-```
-
-[정답 생성 코드](prepare_annotations.py)는 승인받은 ScanNet 다운로드 도구의 v2/scans HTTPS 디렉터리를 SCANNET_V2_SCANS_URL 환경 변수로 읽는다. 이미 준비된 파일은 재사용한다. 필요한 파일은 메시, 축 정렬 메타데이터, 장면별 aggregation 및 segmentation JSON, 공통 라벨표다. 점별 라벨은 메시의 정점 순서에 대응하므로 순서를 바꾸거나 미리 샘플링한 점군과 섞지 않는다.
-
-```powershell
-python prepare_annotations.py
-.\run_spark.ps1 -Jdk 'C:\path\to\jdk-17'
-.\run_spark.ps1 -Jdk 'C:\path\to\jdk-17' -Scaling -Repeat 3
-python check_spark_objects.py
-python summarize_spark_scaling.py
-```
-
-첫 번째 Spark 명령은 초기 100장면의 기준 실험이다. 두 번째 명령은 25장면, 100장면, 312장면의 처리 시간을 각각 측정한다. 마지막 SQL 검산은 저장된 312장면의 처리 결과와 객체별 표를 이용한다. 새 추론 없이 이 단계만 실행하려면 JDK 17의 JAVA_HOME 및 PySpark 3.5.8의 SPARK_HOME을 설정한 뒤 check_spark_objects.py를 실행한다. 스케일링 실험에 사용한 100장면 목록은 [validation100.json](manifest/validation100.json)에 있다.
-
-## 객체 탐지 재실행
-
-[공식 V-DETR 코드](https://github.com/V-DETR/V-DETR)를 아래 버전으로 준비한다. Windows 추론에 필요한 변경만 [패치](vdetr_windows.patch)로 제공한다. 원본 저장소의 [라이선스](V-DETR-LICENSE.txt)를 함께 수록했다. CUDA 12.9용 PyTorch 2.8.0을 사용했다. 공개 가중치를 저장소 최상위에 scannet_540ep.pth로 저장하면 추론 코드가 SHA-256을 검사한다.
-
-```powershell
-python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cu129
-git clone https://github.com/V-DETR/V-DETR.git V-DETR
-git -C V-DETR switch --detach 9062d75fe2c91e5d4a771b5325483fc330a3e827
-git -C V-DETR apply ../vdetr_windows.patch
-$env:CUDA_VISIBLE_DEVICES = '0'
-python infer_density.py
-python check_density_results.py
-python analyze_density_objects.py
-python check_spark_objects.py
-```
-
-기존 예측 파일은 건너뛴다. 출력은 val312_density_predictions에 저장한다. 검산 코드는 312장면의 세 조건이 모두 있어야 동작한다. 기존 100장면은 전처리 성능 대조군 및 공개 집계표 검산용이다. 환경이나 드라이버가 바뀌면 작은 수치 차이로 경계 부근의 검출 개수도 달라질 수 있다.
+[실험 기록](density_analysis/spark_scaling.json), [설정별 중앙값](density_analysis/spark_scaling.csv), [장면별 복셀 수](density_analysis/scaling_scene_voxels_312.csv), [밀도별 합계](density_analysis/spark_density_312.csv), [밀도별 실행 계획](density_analysis/spark_sql_density_312_plan.txt), [객체별 실행 계획](density_analysis/spark_sql_objects_plan.txt)
